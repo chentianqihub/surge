@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ==========================================
-# SSH 安全配置强化脚本
+# 服务器初始化与 SSH 安全加固脚本
 # ==========================================
 set -e
 
@@ -29,11 +29,55 @@ else
   SSH_SERVICE="ssh"
 fi
 
-# ==========================================
-# 1. 交互收集配置信息
-# ==========================================
-echo -e "${CYAN}=== SSH 安全配置向导 ===${NC}"
+echo -e "${CYAN}==========================================${NC}"
+echo -e "${CYAN}        服务器安全配置向导                ${NC}"
+echo -e "${CYAN}==========================================${NC}\n"
 
+# ==========================================
+# 1. 账号与密码安全配置
+# ==========================================
+read -r -ep "是否需要修改 root 密码？[y/N]: " CHANGE_ROOT_PWD
+CHANGE_ROOT_PWD=${CHANGE_ROOT_PWD:-N}
+
+if [[ "$CHANGE_ROOT_PWD" =~ ^[Yy]$ ]]; then
+  while true; do
+    echo -e "${YELLOW}🔑 开始设置 root 密码（输入时屏幕不会显示任何字符）${NC}"
+    # 使用 -s 隐藏输入
+    read -r -sp "请输入新的 root 密码: " ROOT_PASS1
+    echo ""
+    read -r -sp "请再次输入以确认: " ROOT_PASS2
+    echo ""
+
+    # 安全校验：不能为空
+    if [ -z "$ROOT_PASS1" ]; then
+      echo -e "${RED}❌ 密码不能为空，请重新输入！${NC}\n"
+      continue
+    fi
+
+    # 安全校验：两次输入是否一致
+    if [ "$ROOT_PASS1" != "$ROOT_PASS2" ]; then
+      echo -e "${RED}❌ 两次输入的密码不一致，请重新输入！${NC}\n"
+      continue
+    fi
+
+    # 执行修改：使用 chpasswd 结合 Here-String，避免密码在 ps 进程或日志中泄露
+    echo -e "${CYAN}🔄 正在更新 root 密码...${NC}"
+    if chpasswd <<< "root:${ROOT_PASS1}"; then
+      echo -e "${GREEN}✅ root 密码修改成功！${NC}\n"
+      # 专业习惯：用完立刻从内存中销毁明文变量
+      unset ROOT_PASS1 ROOT_PASS2
+      break
+    else
+      echo -e "${RED}❌ root 密码修改失败，请检查系统状态。${NC}\n"
+      unset ROOT_PASS1 ROOT_PASS2
+      break
+    fi
+  done
+fi
+
+# ==========================================
+# 2. SSH 交互收集配置信息
+# ==========================================
 # 获取并验证新端口
 while true; do
   read -r -ep "请输入新的 SSH 端口号 (1025-65535): " NEW_PORT
@@ -53,18 +97,18 @@ DISABLE_PASSWORD=${DISABLE_PASSWORD:-N}
 
 # 安全防护：如果选择禁用密码，给出严重警告
 if [[ "$DISABLE_PASSWORD" =~ ^[Yy]$ ]]; then
-  echo -e "${YELLOW}⚠️ 警告：您选择了【禁用密码登录】！${NC}"
+  echo -e "\n${YELLOW}⚠️ 警告：您选择了【禁用密码登录】！${NC}"
   echo -e "${YELLOW}如果尚未在客户端配置好 SSH 公钥，您将被永久锁在服务器外！${NC}"
   read -r -ep "确认已配置好密钥并继续操作吗？[y/N]: (默认:N)" CONFIRM_KEY
   CONFIRM_KEY=${CONFIRM_KEY:-N}
   if [[ ! "$CONFIRM_KEY" =~ ^[Yy]$ ]]; then
-    echo -e "${GREEN}已取消操作，请配置好密钥后再试。${NC}"
+    echo -e "${GREEN}已取消操作，请先配置好密钥后再试。${NC}"
     exit 0
   fi
 fi
 
 # ==========================================
-# 2. 执行配置修改
+# 3. 执行 SSH 配置修改
 # ==========================================
 echo -e "\n${CYAN}📝 备份配置文件到: $BACKUP_FILE${NC}"
 cp -a "$CONFIG_FILE" "$BACKUP_FILE"
@@ -77,7 +121,6 @@ update_sshd_config() {
   
   # 删除已有的行（忽略大小写和注释）
   sed -i -E "/^[[:space:]]*#?[[:space:]]*${param}[[:space:]]+/Id" "$CONFIG_FILE"
-  
   # 避免将全局配置写在 Match 块内部导致只对局部生效
   if grep -qi "^Match" "$CONFIG_FILE"; then
     sed -i "/^[[:space:]]*[mM][aA][tT][cC][hH]/i ${param} ${value}" "$CONFIG_FILE"
@@ -100,7 +143,7 @@ if [[ "$DISABLE_PASSWORD" =~ ^[Yy]$ ]]; then
 fi
 
 # ==========================================
-# 3. 防火墙与 SELinux 配置
+# 4. 防火墙与 SELinux 配置
 # ==========================================
 # 适配 UFW (Ubuntu/Debian)
 if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
@@ -112,7 +155,7 @@ elif command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet fire
   firewall-cmd --permanent --add-port="${NEW_PORT}/tcp" >/dev/null
   firewall-cmd --reload >/dev/null
 else
-  echo -e "${YELLOW}⚠️ 未检测到活动的 UFW 或 Firewalld。请务必检查您的云服务器安全组/网络防火墙已放行 $NEW_PORT 端口！${NC}"
+  echo -e "${YELLOW}⚠️ 未检测到活动的 UFW 或 Firewalld，请确保云服务商安全组已放行 $NEW_PORT 端口！${NC}"
 fi
 
 # 适配 SELinux (RHEL/CentOS 系修改端口必备，否则 SSH 无法启动)
@@ -122,7 +165,7 @@ if command -v semanage >/dev/null 2>&1 && sestatus | grep -q "SELinux status:.*e
 fi
 
 # ==========================================
-# 4. 语法检查与服务重启
+# 5. 语法检查与服务重启
 # ==========================================
 echo -e "${CYAN}🔍 检查配置文件语法...${NC}"
 if ! sshd -t; then
@@ -144,14 +187,17 @@ else
 fi
 
 # ==========================================
-# 5. 结果展示
+# 6. 结果展示
 # ==========================================
 echo -e "\n${GREEN}==========================================${NC}"
-echo -e "${GREEN}🎉 SSH 安全配置已圆满完成！${NC}"
+echo -e "${GREEN}🎉 服务器安全加固已圆满完成！${NC}"
 echo -e "${GREEN}==========================================${NC}"
-echo -e "➡️  请使用以下命令测试新的连接:\n"
+echo -e "➡️  请使用以下命令测试新的 SSH 连接:\n"
 echo -e "   ${CYAN}ssh -p $NEW_PORT ${SUDO_USER:-$(whoami)}@$(hostname -I | awk '{print $1}')${NC}\n"
 
+if [[ "$CHANGE_ROOT_PWD" =~ ^[Yy]$ ]]; then
+  echo -e "🔑 ${YELLOW}root 密码: 已更新${NC}"
+fi
 if [[ "$DISABLE_ROOT" =~ ^[Yy]$ ]]; then
   echo -e "🔒 ${YELLOW}root 用户远程登录: 已禁用${NC}"
 fi
