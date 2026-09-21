@@ -36,7 +36,7 @@ echo -e "${CYAN}==========================================${NC}\n"
 # ==========================================
 # 1. 账号与密码安全配置
 # ==========================================
-read -r -ep "是否需要修改 root 密码？[y/N]: " CHANGE_ROOT_PWD
+read -r -ep "是否需要修改 root 密码？[y/N]: (默认:N)" CHANGE_ROOT_PWD
 CHANGE_ROOT_PWD=${CHANGE_ROOT_PWD:-N}
 
 if [[ "$CHANGE_ROOT_PWD" =~ ^[Yy]$ ]]; then
