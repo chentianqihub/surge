@@ -472,10 +472,11 @@ DOMAIN-SUFFIX,bugsnag.com
 DOMAIN-SUFFIX,umeng.com
 DOMAIN-SUFFIX,umengcloud.com
 DOMAIN-SUFFIX,tanx.com
-DOMAIN-SUFFIX,tmfmazu.m.qq.com
-DOMAIN-SUFFIX,l.qq.com
-DOMAIN-SUFFIX,snowflake.qq.com
-DOMAIN-SUFFIX,dp3.qq.com
+DOMAIN-SUFFIX,tmfmazu.m..com
+DOMAIN-SUFFIX,l..com
+DOMAIN-SUFFIX,snowflake..com
+DOMAIN-SUFFIX,dp3..com
+DOMAIN-SUFFIX,rmonitor.qq.com
 DOMAIN-SUFFIX,beaconcdn.qq.com
 DOMAIN-SUFFIX,snowflake.qq.com
 DOMAIN-SUFFIX,mtrace.qq.com
